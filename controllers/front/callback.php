@@ -89,10 +89,26 @@ class SpectrocoinCallbackModuleFrontController extends ModuleFrontController
                     throw new InvalidArgumentException('Invalid form-encoded callback payload');
                 }
 
-                $orderIdRaw = $cb->getOrderId();
-                $statusRaw  = $cb->getStatus();
-                $receiveAmount   = $cb->getReceiveAmount();
-                $receiveCurrency = $cb->getReceiveCurrency();
+                // Like the JSON callback, this is a notification: the order is
+                // read back from this project and acted on as the API reports it.
+                $client = new SCMerchantClient(
+                    $this->module->project_id,
+                    $this->module->client_id,
+                    $this->module->client_secret
+                );
+                $orders = $client->findOrdersByOrderId($cb->getOrderId());
+                if (!is_array($orders)) {
+                    throw new Exception('Order lookup failed: ' . $orders->getMessage());
+                }
+                $orderData = $cb->selectOwnOrder($orders, (string) $this->module->project_id);
+                if ($orderData === null || empty($orderData['status'])) {
+                    throw new InvalidArgumentException('Order not found in this project');
+                }
+
+                $orderIdRaw = $orderData['orderId'];
+                $statusRaw  = $orderData['status'];
+                $receiveAmount   = $orderData['receiveAmount'] ?? null;
+                $receiveCurrency = $orderData['receiveCurrencyCode'] ?? null;
             }
 
             $orderId = explode('-', $orderIdRaw, 2)[0];
